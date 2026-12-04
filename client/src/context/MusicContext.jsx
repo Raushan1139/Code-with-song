@@ -51,23 +51,34 @@ export function MusicProvider({ children }) {
   // Browser Autoplay Policy & Audio Unlock
   const [isAutoplayBlocked, setIsAutoplayBlocked] = useState(false);
 
+  // Instant Audio Buffering Indicator
+  const [isBuffering, setIsBuffering] = useState(false);
+
   // Favorites Cache
   const [favorites, setFavorites] = useState(new Set());
 
-  // YouTube Player Ref
+  // Active YouTube Player Ref & Dual-Deck Audio Engine Ref
   const playerRef = useRef(null);
+  const audioEngineRef = useRef(null);
 
-  // Video Window visibility (PiP drawer)
+  // Video Window visibility (PiP drawer) — false = Fast Audio-Only mode by default
   const [isVideoOpen, setIsVideoOpen] = useState(false);
   const toggleVideoOpen = () => setIsVideoOpen((prev) => !prev);
 
-  // Automatic Audio Unlock on first user gesture anywhere
+  // Automatic Audio Unlock on first user gesture anywhere (except direct track play clicks)
   useEffect(() => {
-    const handleFirstGesture = () => {
+    const handleFirstGesture = (e) => {
+      // If user clicked a track card directly, playPersonalTrack will handle audio immediately
+      if (e?.target?.closest?.('[data-track-play]')) {
+        setIsAutoplayBlocked(false);
+        return;
+      }
       if (playerRef.current && typeof playerRef.current.unMute === 'function') {
         try {
-          playerRef.current.unMute();
-          playerRef.current.setVolume(volume);
+          if (!isMuted) {
+            playerRef.current.unMute();
+            playerRef.current.setVolume(volume);
+          }
           if (isPlaying) {
             playerRef.current.playVideo();
           }
@@ -82,7 +93,7 @@ export function MusicProvider({ children }) {
       window.removeEventListener('click', handleFirstGesture, { capture: true });
       window.removeEventListener('keydown', handleFirstGesture, { capture: true });
     };
-  }, [volume, isPlaying]);
+  }, [volume, isMuted, isPlaying]);
 
   // Save volume preference
   useEffect(() => {
@@ -198,8 +209,16 @@ export function MusicProvider({ children }) {
     }
   };
 
-  // Play a personal track or URL
+  // Silent background pre-buffer on standby audio deck (zero interruption to active song)
+  const preloadTrack = (track) => {
+    if (!track?.providerVideoId) return;
+    audioEngineRef.current?.preloadTrack?.(track.providerVideoId);
+  };
+
+  // Play a personal track or URL instantaneously via Dual-Deck Audio Engine
   const playPersonalTrack = (track) => {
+    if (!track?.providerVideoId) return;
+
     setPlaybackMode('personal');
     setPersonalTrack(track);
     setPersonalPlaybackState('PLAYING');
@@ -207,26 +226,28 @@ export function MusicProvider({ children }) {
     setIsAutoplayBlocked(false);
 
     // ── FAST PATH ─────────────────────────────────────────────────────
-    // Call loadVideoById IMMEDIATELY inside the user-gesture handler so
-    // the browser autoplay policy is satisfied and buffering starts NOW,
-    // before any React re-render cycle.
-    // We also stamp loadedVideoIdRef so GlobalPlayer's useEffect (which
-    // fires after the re-render) sees the video is already loading and
-    // skips the redundant second loadVideoById call.
-    if (playerRef.current && typeof playerRef.current.loadVideoById === 'function') {
+    // Execute synchronously inside the user-gesture click event so browser
+    // autoplay policy allows immediate unmuted audio output.
+    if (audioEngineRef.current?.playTrack) {
+      const result = audioEngineRef.current.playTrack(track.providerVideoId, 0);
+      setIsBuffering(!result?.instant);
+    } else if (playerRef.current && typeof playerRef.current.loadVideoById === 'function') {
       try {
-        // Mark as already loading so GlobalPlayer useEffect skips duplicate
-        if (playerRef.current._loadedVideoIdRef !== undefined) {
-          playerRef.current._loadedVideoIdRef.current = track.providerVideoId;
-        }
+        setIsBuffering(true);
         playerRef.current.unMute();
         playerRef.current.setVolume(volume);
-        playerRef.current.loadVideoById({ videoId: track.providerVideoId, startSeconds: 0 });
-        // loadVideoById auto-plays; explicit playVideo() ensures it even on some browsers
+        playerRef.current.loadVideoById({
+          videoId: track.providerVideoId,
+          startSeconds: 0,
+          suggestedQuality: isVideoOpen ? 'medium' : 'tiny',
+        });
         playerRef.current.playVideo();
       } catch (err) {
         console.warn('[MusicContext] Direct play error:', err);
+        setIsBuffering(false);
       }
+    } else {
+      setIsBuffering(true);
     }
 
     // Record history if authenticated (non-blocking)
@@ -240,19 +261,25 @@ export function MusicProvider({ children }) {
     setPlaybackMode('station');
     setIsAutoplayBlocked(false);
 
-    if (stationState.currentTrack && playerRef.current && typeof playerRef.current.loadVideoById === 'function') {
-      try {
-        const duration = stationState.currentTrack.durationSeconds || 240;
-        const startSeconds = Math.max(0, Math.min(stationState.positionSeconds || 0, Math.max(0, duration - 5)));
-        playerRef.current.unMute();
-        playerRef.current.setVolume(volume);
-        playerRef.current.loadVideoById({
-          videoId: stationState.currentTrack.providerVideoId,
-          startSeconds,
-        });
-        playerRef.current.playVideo();
-      } catch (err) {
-        console.warn('[MusicContext] Switch to station error:', err);
+    if (stationState.currentTrack) {
+      const duration = stationState.currentTrack.durationSeconds || 240;
+      const startSeconds = Math.max(0, Math.min(stationState.positionSeconds || 0, Math.max(0, duration - 5)));
+      if (audioEngineRef.current?.playTrack) {
+        const result = audioEngineRef.current.playTrack(stationState.currentTrack.providerVideoId, startSeconds);
+        setIsBuffering(!result?.instant);
+      } else if (playerRef.current && typeof playerRef.current.loadVideoById === 'function') {
+        try {
+          playerRef.current.unMute();
+          playerRef.current.setVolume(volume);
+          playerRef.current.loadVideoById({
+            videoId: stationState.currentTrack.providerVideoId,
+            startSeconds,
+            suggestedQuality: isVideoOpen ? 'medium' : 'tiny',
+          });
+          playerRef.current.playVideo();
+        } catch (err) {
+          console.warn('[MusicContext] Switch to station error:', err);
+        }
       }
     }
   };
@@ -348,15 +375,19 @@ export function MusicProvider({ children }) {
     setIsMuted,
     isAutoplayBlocked,
     setIsAutoplayBlocked,
+    isBuffering,
+    setIsBuffering,
     unlockAudio,
     togglePlay,
     nextTrack,
+    preloadTrack,
     playPersonalTrack,
     addToPersonalQueue,
     removeFromPersonalQueue,
     toggleFavorite,
     isFavorite,
     playerRef,
+    audioEngineRef,
     isVideoOpen,
     setIsVideoOpen,
     toggleVideoOpen,

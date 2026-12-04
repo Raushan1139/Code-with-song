@@ -372,7 +372,21 @@ button {
 }
 
 /* YouTube iframe container & logo cloaking */
-#youtube-bridge-iframe-target {
+.yt-audio-deck-wrap {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.yt-audio-deck-wrap iframe,
+.yt-cinema-iframe iframe {
+  width: 100% !important;
+  height: 100% !important;
+  border: none !important;
+}
+
+#youtube-bridge-iframe-target,
+.yt-cinema-iframe {
   position: absolute !important;
   top: -12% !important;
   left: -12% !important;
@@ -382,5 +396,14 @@ button {
   transform-origin: center center !important;
   pointer-events: none !important;
   border: none !important;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-spin {
+  animation: spin 0.9s linear infinite;
 }
 

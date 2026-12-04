@@ -12,7 +12,18 @@
     <link rel="manifest" href="/manifest.json" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://www.youtube.com" />
+    <link rel="preconnect" href="https://s.ytimg.com" />
+    <link rel="preconnect" href="https://i.ytimg.com" />
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+    <script>
+      window.__ytIframeApiReady = false;
+      window.onYouTubeIframeAPIReady = function () {
+        window.__ytIframeApiReady = true;
+        window.dispatchEvent(new Event('yt-iframe-api-ready'));
+      };
+    </script>
+    <script src="https://www.youtube.com/iframe_api" async></script>
     <title>MyMusic Lounge | Your Music. Your Mood. Your Space.</title>
   </head>
   <body>

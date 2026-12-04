@@ -11,16 +11,20 @@ async function populatePlaylist(playlistDoc) {
 
   // Resolve owner
   if (pl.owner && typeof pl.owner === 'object' && pl.owner.username) {
+    const ownerId = pl.owner._id ? pl.owner._id.toString() : pl.owner.id;
     pl.owner = {
-      id: pl.owner._id ? pl.owner._id.toString() : pl.owner.id,
+      id: ownerId,
       username: pl.owner.username,
       avatarUrl: pl.owner.avatarUrl,
     };
+    pl.ownerId = ownerId;
   } else if (pl.owner) {
+    const ownerId = pl.owner.toString();
     const ownerDoc = await User.findById(pl.owner);
     pl.owner = ownerDoc
       ? { id: ownerDoc.id, username: ownerDoc.username, avatarUrl: ownerDoc.avatarUrl }
-      : { id: pl.owner.toString(), username: 'Lounge Member' };
+      : { id: ownerId, username: 'Lounge Member' };
+    pl.ownerId = pl.owner.id;
   }
 
   // Resolve tracks
@@ -307,8 +311,11 @@ exports.removeTrackFromPlaylist = async (req, res, next) => {
     }
 
     const ownerIdStr = playlist.owner?._id ? playlist.owner._id.toString() : playlist.owner.toString();
-    if (ownerIdStr !== req.user.id && req.user.role !== 'ADMIN') {
-      return res.status(403).json({ success: false, message: 'You can only modify your own playlist.' });
+    if (ownerIdStr !== req.user.id) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the playlist creator can delete songs from this playlist.',
+      });
     }
 
     const tracksList = (playlist.tracks || []).filter(

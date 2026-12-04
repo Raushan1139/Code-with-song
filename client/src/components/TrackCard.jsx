@@ -1,7 +1,7 @@
 import React, { useRef } from 'react';
 import { useMusic } from '../context/MusicContext';
 import { useAuth } from '../context/AuthContext';
-import { Play, Heart, ListPlus, Radio } from 'lucide-react';
+import { Play, Heart, ListPlus, Radio, Loader2 } from 'lucide-react';
 
 function formatDuration(seconds) {
   if (!seconds || seconds <= 0) return '0:00';
@@ -11,54 +11,57 @@ function formatDuration(seconds) {
 }
 
 export default function TrackCard({ track, onOpenPlaylistModal, onAddToStationQueue }) {
-  const { playPersonalTrack, toggleFavorite, isFavorite, currentTrack, isPlaying, playerRef } = useMusic();
+  const {
+    playPersonalTrack,
+    preloadTrack,
+    toggleFavorite,
+    isFavorite,
+    currentTrack,
+    isPlaying,
+    isBuffering,
+  } = useMusic();
   const { isAuthenticated, isAdmin } = useAuth();
 
   const hoverTimerRef = useRef(null);
-  const preloadedRef = useRef(false);
 
   const isCurrent = currentTrack?.id === track.id;
   const isFav = isFavorite(track.id);
+  const isCurrentBuffering = isCurrent && isBuffering;
 
-  // ── PRE-BUFFER on hover ─────────────────────────────────────────────────
-  // When user hovers the play button for 200ms, silently call cueVideoById
-  // so YouTube starts pre-buffering segments before the click lands.
-  // This means by click time the video is already partially buffered → instant start.
+  // ── SILENT STANDBY PRE-BUFFER ON HOVER ───────────────────────────────────
+  // Loads audio stream muted on the background standby deck after 100ms hover
+  // with ZERO interruption to the currently playing track.
   const handleMouseEnter = () => {
-    if (isCurrent) return; // already playing this track, skip
+    if (isCurrent) return;
+    clearTimeout(hoverTimerRef.current);
     hoverTimerRef.current = setTimeout(() => {
-      if (
-        playerRef.current &&
-        typeof playerRef.current.cueVideoById === 'function' &&
-        !preloadedRef.current
-      ) {
-        try {
-          playerRef.current.cueVideoById({ videoId: track.providerVideoId, startSeconds: 0 });
-          preloadedRef.current = true;
-        } catch {
-          // ignore — cue is best-effort
-        }
-      }
-    }, 180); // 180ms hover → start pre-buffering
+      preloadTrack(track);
+    }, 100);
   };
 
   const handleMouseLeave = () => {
     clearTimeout(hoverTimerRef.current);
-    preloadedRef.current = false;
   };
 
-  // ── PLAY on click ────────────────────────────────────────────────────────
-  // playPersonalTrack calls loadVideoById synchronously inside the user-gesture
-  // event, satisfying browser autoplay policy and starting playback immediately.
+  // Start preloading on pointerdown too for fast mobile/desktop taps (~100ms head start)
+  const handlePointerDown = () => {
+    if (!isCurrent) {
+      clearTimeout(hoverTimerRef.current);
+      preloadTrack(track);
+    }
+  };
+
+  // ── INSTANT PLAY ON CLICK ────────────────────────────────────────────────
   const handlePlay = () => {
     clearTimeout(hoverTimerRef.current);
-    preloadedRef.current = false;
     playPersonalTrack(track);
   };
 
   return (
     <div
       className="glass-panel"
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -90,14 +93,14 @@ export default function TrackCard({ track, onOpenPlaylistModal, onAddToStationQu
           loading="eager"
         />
         <button
+          data-track-play="true"
+          onPointerDown={handlePointerDown}
           onClick={handlePlay}
-          onMouseEnter={handleMouseEnter}
-          onMouseLeave={handleMouseLeave}
           style={{
             position: 'absolute',
             inset: 0,
-            background: isCurrent && isPlaying
-              ? 'rgba(139, 92, 246, 0.55)'
+            background: isCurrent && (isPlaying || isCurrentBuffering)
+              ? 'rgba(139, 92, 246, 0.65)'
               : 'rgba(0, 0, 0, 0.45)',
             border: 'none',
             display: 'flex',
@@ -107,18 +110,22 @@ export default function TrackCard({ track, onOpenPlaylistModal, onAddToStationQu
             cursor: 'pointer',
             transition: 'background var(--transition-fast)',
           }}
-          title="Play in Personal Mode"
+          title="Play Audio Instantly"
         >
-          <Play size={18} fill="#FFF" />
+          {isCurrentBuffering ? (
+            <Loader2 size={18} className="animate-spin" />
+          ) : (
+            <Play size={18} fill="#FFF" />
+          )}
         </button>
       </div>
 
       {/* Song info — clicking title also plays */}
       <div
+        data-track-play="true"
         style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}
+        onPointerDown={handlePointerDown}
         onClick={handlePlay}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
       >
         <div
           style={{

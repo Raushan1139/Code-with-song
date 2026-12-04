@@ -13,12 +13,14 @@ import {
   Minimize2,
   ListPlus,
   Volume2,
+  Loader2,
 } from 'lucide-react';
 
 export default function MiniPlayer({ onOpenPlaylistModal }) {
   const {
     currentTrack,
     isPlaying,
+    isBuffering,
     togglePlay,
     nextTrack,
     playbackMode,
@@ -117,6 +119,9 @@ export default function MiniPlayer({ onOpenPlaylistModal }) {
                 ) : (
                   <span style={{ color: '#67E8F9', fontSize: '10px', fontWeight: '700' }}>• PERSONAL</span>
                 )}
+                {!isVideoOpen && (
+                  <span style={{ color: '#10B981', fontSize: '10px', fontWeight: '700' }}>• AUDIO</span>
+                )}
               </div>
             </div>
 
@@ -169,9 +174,15 @@ export default function MiniPlayer({ onOpenPlaylistModal }) {
                   border: 'none',
                   boxShadow: 'var(--shadow-glow)',
                 }}
-                title={isPlaying ? 'Pause' : 'Play'}
+                title={isBuffering ? 'Loading audio...' : isPlaying ? 'Pause' : 'Play'}
               >
-                {isPlaying ? <Pause size={20} /> : <Play size={20} fill="#FFF" style={{ marginLeft: '2px' }} />}
+                {isBuffering ? (
+                  <Loader2 size={20} className="animate-spin" />
+                ) : isPlaying ? (
+                  <Pause size={20} />
+                ) : (
+                  <Play size={20} fill="#FFF" style={{ marginLeft: '2px' }} />
+                )}
               </button>
             )}
 

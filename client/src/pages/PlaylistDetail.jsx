@@ -12,7 +12,7 @@ export default function PlaylistDetail({ onOpenPlaylistModal }) {
   const [playlist, setPlaylist] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const { playPersonalTrack, addToPersonalQueue } = useMusic();
+  const { playPersonalTrack, preloadTrack, addToPersonalQueue } = useMusic();
   const { user, isAdmin } = useAuth();
 
   const loadPlaylist = async () => {
@@ -33,7 +33,9 @@ export default function PlaylistDetail({ onOpenPlaylistModal }) {
     loadPlaylist();
   }, [id]);
 
-  const isOwner = user?.id === playlist?.ownerId || isAdmin;
+  const playlistOwnerId = playlist?.ownerId || playlist?.owner?.id;
+  const isCreator = Boolean(user?.id && playlistOwnerId && String(user.id) === String(playlistOwnerId));
+  const isOwner = isCreator || isAdmin;
 
   const handlePlayAll = () => {
     if (!playlist?.tracks || playlist.tracks.length === 0) return;
@@ -162,6 +164,9 @@ export default function PlaylistDetail({ onOpenPlaylistModal }) {
 
           <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
             <button
+              data-track-play="true"
+              onMouseEnter={() => tracks[0] && preloadTrack(tracks[0])}
+              onPointerDown={() => tracks[0] && preloadTrack(tracks[0])}
               onClick={handlePlayAll}
               disabled={tracks.length === 0}
               className="btn-primary"
@@ -231,12 +236,12 @@ export default function PlaylistDetail({ onOpenPlaylistModal }) {
                   <TrackCard track={pt.track} onOpenPlaylistModal={onOpenPlaylistModal} />
                 </div>
 
-                {isOwner && (
+                {isCreator && (
                   <button
                     onClick={() => handleRemoveTrack(pt.trackId)}
                     className="btn-icon"
                     style={{ width: '36px', height: '36px', color: '#EF4444' }}
-                    title="Remove from playlist"
+                    title="Delete song from playlist"
                   >
                     <Trash2 size={15} />
                   </button>
